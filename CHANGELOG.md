@@ -1,6 +1,6 @@
 # Change Log
 
-## [1.1.0] - Unreleased
+## [1.1.0] - 2026-12-09
 
 Adds navaids, designated points, airspace, and aerodrome radio services; AIRAC cycles; and
 the discovery and download of the data sets SwiftAIXM reads.
