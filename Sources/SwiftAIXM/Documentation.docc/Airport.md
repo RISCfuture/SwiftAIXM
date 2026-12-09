@@ -4,7 +4,8 @@
 
 ### Creating an Aerodrome
 
-- ``init(id:designator:ICAOIdentifier:IATAIdentifier:name:city:type:referencePoint:magneticVariation:runways:)``
+- ``init(id:designator:ICAOIdentifier:IATAIdentifier:name:city:type:referencePoint:magneticVariation:runways:country:radioServices:)``
+- ``init(from:)``
 
 ### Identification
 
@@ -14,6 +15,7 @@
 - ``IATAIdentifier``
 - ``name``
 - ``city``
+- ``country``
 
 ### Characteristics
 
@@ -24,3 +26,7 @@
 ### Runways
 
 - ``runways``
+
+### Radio Services
+
+- ``radioServices``

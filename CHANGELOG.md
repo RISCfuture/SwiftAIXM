@@ -1,5 +1,45 @@
 # Change Log
 
+## [1.1.0] - Unreleased
+
+Adds navaids, designated points, airspace, and aerodrome radio services; AIRAC cycles; and
+the discovery and download of the data sets SwiftAIXM reads.
+
+- `AIRACCycle` finds the cycle containing a date or named by its identifier, gives its
+  effective and expiration dates, and steps to the next and previous cycles
+- `AIXMSource` names each data set published for every cycle: the NATS UK AIP and obstacle
+  data sets, and the open flightmaps snapshot of each `OpenFlightmapsRegion`, with stable
+  names and the countries each covers
+- `AIXMDownloader` finds a cycle's `AIXMRelease` of a source from its HTTP headers alone —
+  its URL, entity tag, last-modified date, and size — choosing the latest NATS correction,
+  and downloads it to a file, unpacking NATS archives. Requests are limited to a set number
+  at once. A cycle the publisher hasn't published throws
+  `AIXMDownloadError.notPublished`
+- `AIXMDataset` reads for an `AIRACCycle`, and gives the period it is effective for as
+  `effectiveFrom` and `effectiveUntil`: from an AIXM 5.1 message's metadata where it states
+  one, otherwise from the cycle. `effectiveDate` still reads another date's data
+- `Airport.country`, from the ICAO nationality letters of its location indicator, or in
+  AIXM 5.1 the state organisation responsible for it
+- `Navaid`s from AIXM 5.1 `Navaid` features and their equipment, and from OFMX `Vor`, `Dme`,
+  `Tcn`, and `Ndb` features. A DME or TACAN at a VOR is joined to it as a VOR/DME or
+  VORTAC; AIXM 5.1 ILS and localizer navaids carry their localizer frequency, DME channel,
+  course, aerodrome, and runway direction
+- `DesignatedPoint`s from AIXM 5.1 `DesignatedPoint` and OFMX `Dpn` features, with the
+  aerodrome they belong to
+- `Airspace`s from AIXM 5.1 `Airspace` and OFMX `Ase` features, with their type, class,
+  `VerticalLimit`s, activations, and `OperatingHours`, and their lateral boundary as closed
+  rings. Arcs and circles are drawn on the WGS-84 ellipsoid, stretches that follow a
+  `GeoBorder` or `Gbr` take the border's positions, and volumes that take their extent from
+  another airspace get its rings. A boundary that can't be resolved exactly, and a limit
+  whose unit contradicts its reference, are reported rather than simplified or guessed
+- `Airport.radioServices`: AIXM 5.1 air traffic, information, and ground services and OFMX
+  `Ser` services, with their `RadioChannel`s
+- Every record's `id` is stable across cycles: the AIXM 5.1 `gml:identifier` or the OFMX
+  `mid`
+- Data sets encoded by 1.0 decode, with the new records empty
+- `SwiftAIXM_E2E` downloads through `AIXMDownloader` and counts the new record kinds in its
+  report
+
 ## [1.0.0] - 2026-10-31
 
 Initial release.

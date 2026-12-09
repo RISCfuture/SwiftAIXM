@@ -3,8 +3,8 @@
 ## Overview
 
 Record errors are passed to the error callback of
-``AIXMDataset/init(url:effectiveDate:errorCallback:)`` and
-``AIXMDataset/init(data:effectiveDate:errorCallback:)`` as they are found. The record is
+``AIXMDataset/init(url:cycle:effectiveDate:errorCallback:)`` and
+``AIXMDataset/init(data:cycle:effectiveDate:errorCallback:)`` as they are found. The record is
 skipped, or read without the value at fault, and the rest of the data set is still read.
 
 A code that is not in its AIXM code list is reported as

@@ -1,6 +1,6 @@
 # ``SwiftAIXM``
 
-Read aerodromes, runways, and obstacles from AIXM data sets.
+Read aerodromes, obstacles, navaids, designated points, and airspace from AIXM data sets.
 
 ## Overview
 
@@ -13,15 +13,27 @@ AIXM, the Aeronautical Information Exchange Model:
 - **OFMX** snapshots from [open flightmaps](https://www.openflightmaps.org), a dialect of
   AIXM 4.5.
 
-Both are read into the same model: ``Airport`` records with their ``Runway``s and
-``RunwayDirection``s — thresholds, declared distances, glide paths, and visual glide slope
-indicators — and ``Obstacle`` records with their footprints. The format is detected from the
-document, and documents are streamed, so data sets of several hundred megabytes are read
-without being held in memory. Every model type is `Codable`, so a data set can be read once
-and stored with the encoder of your choice.
+Both are read into the same model:
+
+- ``Airport`` records with their ``Runway``s and ``RunwayDirection``s — thresholds, declared
+  distances, glide paths, and visual glide slope indicators — and their ``RadioService``s.
+- ``Obstacle`` records with their footprints.
+- ``Navaid`` records for VORs, DMEs, NDBs, TACANs, their combinations, and localizers.
+- ``DesignatedPoint`` records for waypoints and visual reporting points.
+- ``Airspace`` records with their vertical limits, activation hours, and lateral boundaries
+  resolved into closed rings.
+
+The format is detected from the document, and documents are streamed, so data sets of
+several hundred megabytes are read without being held in memory. Every model type is
+`Codable`, so a data set can be read once and stored with the encoder of your choice.
+
+SwiftAIXM also knows where the data sets it reads are published. ``AIRACCycle`` does the
+cycle arithmetic, and ``AIXMDownloader`` finds and downloads each ``AIXMSource``'s data set
+for a cycle.
 
 ```swift
-let dataset = try AIXMDataset(url: fileURL, effectiveDate: cycleStart) { error in
+let cycle = AIRACCycle.current
+let dataset = try AIXMDataset(url: fileURL, cycle: cycle) { error in
   print("Skipped: \(error.localizedDescription)")
 }
 for airport in dataset.airports {
@@ -63,11 +75,47 @@ instead of quietly passing along values your code was never written to handle.
 - ``ObstacleGeometry``
 - ``ObstacleType``
 
+### Navigation
+
+- ``Navaid``
+- ``NavaidType``
+- ``DMEChannel``
+- ``DesignatedPoint``
+- ``DesignatedPointType``
+
+### Airspace
+
+- ``Airspace``
+- ``AirspaceType``
+- ``AirspaceClass``
+- ``VerticalLimit``
+- ``AirspaceActivation``
+- ``AirspaceActivity``
+- ``AirspaceActivationStatus``
+- ``OperatingHours``
+- ``Timesheet``
+
+### Radio Services
+
+- ``RadioService``
+- ``RadioServiceType``
+- ``RadioChannel``
+- ``CommunicationMode``
+
 ### Positions
 
 - ``Location``
+
+### Publication
+
+- ``AIRACCycle``
+- ``AIXMSource``
+- ``OpenFlightmapsRegion``
+- ``AIXMDownloader``
+- ``AIXMRelease``
 
 ### Errors
 
 - ``AIXMError``
 - ``AIXMRecordError``
+- ``AIXMDownloadError``

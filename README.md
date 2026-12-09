@@ -40,8 +40,19 @@ contains something your code was never written to handle.
 - Declared distances (TORA, TODA, ASDA, LDA, and threshold displacement)
 - ILS glide paths and visual approach slope indicators (PAPI, VASI)
 - Obstacles, as points, lines, or surfaces, with their top elevations and heights
+- Navaids: VORs, DMEs, NDBs, TACANs, VOR/DMEs, VORTACs, and ILS localizers, with their
+  frequencies, DME channels, and countries
+- Designated points: waypoints and visual reporting points
+- Airspace, with its type, class, vertical limits, activation hours, and lateral boundary
+  resolved into closed rings — arcs, circles, and stretches that follow a border are drawn out
+  into positions
+- Aerodrome radio services, such as tower, ground, and ATIS, with their frequencies
 
-AIXM 5.1 time slices are resolved for the effective date you choose.
+AIXM 5.1 time slices are resolved for the AIRAC cycle or effective date you choose.
+
+SwiftAIXM also knows where the data sets it reads are published: it does AIRAC cycle
+arithmetic, and finds and downloads the NATS UK AIP and obstacle data sets and the open
+flightmaps snapshots of 22 regions for any cycle.
 
 ## Installation
 
@@ -50,7 +61,7 @@ SwiftAIXM is a Swift Package Manager project. To use SwiftAIXM, add this project
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/RISCfuture/SwiftAIXM", from: "1.0.0")
+    .package(url: "https://github.com/RISCfuture/SwiftAIXM", from: "1.1.0")
 ]
 ```
 
@@ -68,14 +79,25 @@ visionOS 26 or later, and on Linux.
 
 ## Usage
 
-Read a data set from a file or from data in memory with `AIXMDataset`. AIXM 5.1 features carry
-time slices; pass the date whose data you want, usually the start of an AIRAC cycle, as
-`effectiveDate`:
+Find and download a data set with `AIXMDownloader`. `release(of:for:)` finds a cycle's release
+and its HTTP validators without downloading it, and throws `notPublished` when the publisher
+hasn't published that cycle yet:
 
 ```swift
 import SwiftAIXM
 
-let dataset = try AIXMDataset(url: fileURL, effectiveDate: cycleStart) { error in
+let cycle = AIRACCycle.current
+let downloader = AIXMDownloader()
+let release = try await downloader.release(of: .openFlightmaps(.LOVV), for: cycle)
+try await downloader.download(release, to: fileURL)
+```
+
+Read a data set from a file or from data in memory with `AIXMDataset`. AIXM 5.1 features carry
+time slices; pass the AIRAC cycle the data set is for, and SwiftAIXM reads the data in effect when
+it starts:
+
+```swift
+let dataset = try AIXMDataset(url: fileURL, cycle: cycle) { error in
     print("Skipped: \(error.localizedDescription)")
 }
 ```
@@ -100,6 +122,15 @@ and obstacles are in `obstacles`, each with one or more parts:
 let tallest = dataset.obstacles.flatMap(\.parts).compactMap(\.topElevation).max()
 ```
 
+Navaids, designated points, and airspace are in `navaids`, `designatedPoints`, and `airspaces`,
+and each aerodrome's radio services are in its `radioServices`:
+
+```swift
+for airspace in dataset.airspaces where airspace.type == .CTR {
+    print(airspace.name ?? "–", airspace.boundary.map(\.count))
+}
+```
+
 Every model type is `Codable`, so you can keep just the records you need and store them:
 
 ```swift
@@ -108,7 +139,7 @@ let data = try JSONEncoder().encode(dataset.airports.filter { $0.type?.hasRunway
 
 See the documentation for how each format is read: how declared distances are chosen when a
 data set declares several, where OFMX places a displaced threshold, and how obstacle geometry and
-coordinate axis order are handled.
+coordinate axis order are handled, and how airspace boundaries are resolved.
 
 ## Documentation
 
