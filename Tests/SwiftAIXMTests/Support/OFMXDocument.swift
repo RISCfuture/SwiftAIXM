@@ -90,3 +90,63 @@ enum OFMXDocument {
     "<\(element)>\(text)</\(element)>"
   }
 }
+
+// MARK: - Airspace and navaid features
+
+extension OFMXDocument {
+
+  /// An `AseUid`, the natural key of an airspace.
+  static func airspaceUID(_ element: String = "AseUid", type: String, id: String) -> String {
+    #"<\#(element) mid="ase-\#(id)"><codeType>\#(type)</codeType><codeId>\#(id)</codeId></\#(element)>"#
+  }
+
+  /// An airspace.
+  static func airspace(type: String, id: String, _ properties: String...) -> String {
+    "<Ase>\(airspaceUID(type: type, id: id))\(properties.joined())</Ase>"
+  }
+
+  /// An airspace's boundary, through the given vertices.
+  static func boundary(type: String, id: String, _ vertices: String...) -> String {
+    "<Abd><AbdUid mid=\"abd-\(id)\">\(airspaceUID(type: type, id: id))</AbdUid>\(vertices.joined())</Abd>"
+  }
+
+  /// A boundary vertex, with the given properties after its position.
+  static func vertex(
+    _ type: String,
+    _ latitude: String,
+    _ longitude: String,
+    _ properties: String...
+  ) -> String {
+    """
+    <Avx>\(properties.joined())<codeType>\(type)</codeType><geoLat>\(latitude)</geoLat><geoLong>\(longitude)</geoLong></Avx>
+    """
+  }
+
+  /// A border through the given `(latitude, longitude)` vertices.
+  static func border(_ name: String, _ vertices: (String, String)...) -> String {
+    let points = vertices.map {
+      "<Gbv><codeType>GRC</codeType><geoLat>\($0.0)</geoLat><geoLong>\($0.1)</geoLong></Gbv>"
+    }
+    return
+      "<Gbr><GbrUid mid=\"gbr-\(name)\"><txtName>\(name)</txtName></GbrUid>\(points.joined())</Gbr>"
+  }
+
+  /// A navaid of the given OFMX feature, such as `Vor` or `Dme`.
+  static func navaid(
+    _ feature: String,
+    id: String,
+    latitude: String,
+    longitude: String,
+    _ properties: String...
+  ) -> String {
+    """
+    <\(feature)><\(feature)Uid \
+    mid="\(feature)-\(id)"><codeId>\(id)</codeId><geoLat>\(latitude)</geoLat><geoLong>\(longitude)</geoLong></\(feature)Uid>\(properties.joined())</\(feature)>
+    """
+  }
+
+  /// A `VorUid` naming the VOR a DME or TACAN is collocated with.
+  static func VORUID(id: String, latitude: String, longitude: String) -> String {
+    "<VorUid><codeId>\(id)</codeId><geoLat>\(latitude)</geoLat><geoLong>\(longitude)</geoLong></VorUid>"
+  }
+}

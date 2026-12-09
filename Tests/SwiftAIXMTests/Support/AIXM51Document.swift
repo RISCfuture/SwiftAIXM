@@ -224,3 +224,95 @@ extension AIXM51Document {
     )
   }
 }
+
+// MARK: - Airspace features
+
+extension AIXM51Document {
+
+  /// An `Airspace` of the given type, made of the given geometry components.
+  static func airspace(
+    uuid: String,
+    type: String = "R",
+    components: [String],
+    _ properties: String...
+  ) -> String {
+    feature(
+      "Airspace",
+      uuid: uuid,
+      slices: [
+        slice(
+          "Airspace",
+          properties: [value("type", type)] + properties
+            + components.map { "<aixm:geometryComponent>\($0)</aixm:geometryComponent>" }
+        )
+      ]
+    )
+  }
+
+  /// An `AirspaceGeometryComponent` whose volume has the given limits and lateral extent.
+  static func component(
+    operation: String = "BASE",
+    sequence: Int = 1,
+    upper: (value: String, uom: String, reference: String)? = nil,
+    lower: (value: String, uom: String, reference: String)? = nil,
+    extent: String
+  ) -> String {
+    func limit(_ name: String, _ limit: (value: String, uom: String, reference: String)?) -> String
+    {
+      guard let limit else { return "" }
+      return value("\(name)Limit", limit.value, uom: limit.uom)
+        + value("\(name)LimitReference", limit.reference)
+    }
+    return """
+      <aixm:AirspaceGeometryComponent>
+        <aixm:operation>\(operation)</aixm:operation>
+        <aixm:operationSequence>\(sequence)</aixm:operationSequence>
+        <aixm:theAirspaceVolume><aixm:AirspaceVolume>
+          \(limit("upper", upper))\(limit("lower", lower))\(extent)
+        </aixm:AirspaceVolume></aixm:theAirspaceVolume>
+      </aixm:AirspaceGeometryComponent>
+      """
+  }
+
+  /// A `horizontalProjection` with one ring made of the given curve members.
+  static func projection(_ curveMembers: String...) -> String {
+    """
+    <aixm:horizontalProjection><aixm:Surface><gml:patches><gml:PolygonPatch><gml:exterior><gml:Ring>
+      \(curveMembers.joined())
+    </gml:Ring></gml:exterior></gml:PolygonPatch></gml:patches></aixm:Surface></aixm:horizontalProjection>
+    """
+  }
+
+  /// A curve member holding a geodesic string through the given `latitude longitude` positions.
+  static func line(_ positions: String...) -> String {
+    let points = positions.map {
+      "<gml:pointProperty><aixm:Point><gml:pos>\($0)</gml:pos></aixm:Point></gml:pointProperty>"
+    }
+    return """
+      <gml:curveMember><aixm:Curve><gml:segments><gml:GeodesicString>
+        \(points.joined())
+      </gml:GeodesicString></gml:segments></aixm:Curve></gml:curveMember>
+      """
+  }
+
+  /// A curve member that follows the `GeoBorder` `href` refers to.
+  static func border(_ href: String) -> String {
+    #"<gml:curveMember xlink:href="\#(href)"/>"#
+  }
+
+  /// A `GeoBorder` through the given `latitude longitude` positions.
+  static func geoBorder(uuid: String, _ positions: String...) -> String {
+    let points = positions.map {
+      "<gml:pointProperty><aixm:Point><gml:pos>\($0)</gml:pos></aixm:Point></gml:pointProperty>"
+    }
+    return feature(
+      "GeoBorder",
+      uuid: uuid,
+      """
+      <aixm:border><aixm:Curve><gml:segments><gml:GeodesicString>
+        \(points.joined())
+      </gml:GeodesicString></gml:segments></aixm:Curve></aixm:border>
+      """
+    )
+  }
+}

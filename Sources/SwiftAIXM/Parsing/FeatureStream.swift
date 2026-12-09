@@ -17,7 +17,19 @@ protocol FeatureBuilder: AnyObject {
   func consume(_ feature: XMLNode)
 
   /// Links the consumed features into model records.
-  func finish() -> (airports: [Airport], obstacles: [Obstacle])
+  func finish() -> ParsedFeatures
+}
+
+/// The records a ``FeatureBuilder`` produced from a document, and the period the document
+/// says its data is effective for.
+struct ParsedFeatures {
+  var airports = [Airport]()
+  var obstacles = [Obstacle]()
+  var navaids = [Navaid]()
+  var designatedPoints = [DesignatedPoint]()
+  var airspaces = [Airspace]()
+  var effectiveFrom: Date?
+  var effectiveUntil: Date?
 }
 
 extension FeatureBuilder {

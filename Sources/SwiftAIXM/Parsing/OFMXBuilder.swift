@@ -23,7 +23,10 @@ final class OFMXBuilder: FeatureBuilder {
   /// AIXM 4.5 yes/no codes.
   private static let yesNoCodes = ["Y": true, "N": false]
 
-  let featureNames: Set<String> = ["Ahp", "Rwy", "Rdn", "Rdd", "Obs"]
+  let featureNames: Set<String> = [
+    "Ahp", "Rwy", "Rdn", "Rdd", "Obs", "Vor", "Dme", "Tcn", "Ndb", "Dpn", "Ase", "Abd", "Adg",
+    "Gbr", "Uni", "Ser", "Fqy"
+  ]
 
   let report: (any Error) -> Void
 
@@ -34,12 +37,21 @@ final class OFMXBuilder: FeatureBuilder {
     String: [DeclaredDistanceType: (period: String, value: Measurement<UnitLength>)]
   ]()
   private var obstacles = [Obstacle]()
+  var navaidRecords = [OFMXNavaidRecord]()
+  var designatedPointRecords = [(airportKey: String?, point: DesignatedPoint)]()
+  var airspaceNodes = [XMLNode]()
+  var boundaryNodes = [String: XMLNode]()
+  var sameExtents = [String: String]()
+  var bordersByName = [String: [Location]]()
+  var unitAirports = [String: String]()
+  var serviceRecords = [OFMXServiceRecord]()
+  var channelsByService = [String: [RadioChannel]]()
 
   init(report: @escaping (any Error) -> Void) {
     self.report = report
   }
 
-  private static func airportKey(_ uid: XMLNode?) -> String? {
+  static func airportKey(_ uid: XMLNode?) -> String? {
     uid?.value("codeId")
   }
 
@@ -57,7 +69,7 @@ final class OFMXBuilder: FeatureBuilder {
     return "\(runway)|\(designator)"
   }
 
-  private static func length(_ node: XMLNode, value: String, unit: String) -> Measurement<
+  static func length(_ node: XMLNode, value: String, unit: String) -> Measurement<
     UnitLength
   >? {
     ValueParsing.length(node.value(value), unit: node.value(unit))
@@ -73,7 +85,7 @@ final class OFMXBuilder: FeatureBuilder {
     return .invalidValue(feature: "Rdd", id: id, field: field, value: text)
   }
 
-  private static func location(_ node: XMLNode) -> Location? {
+  static func location(_ node: XMLNode) -> Location? {
     guard let latitude = ValueParsing.hemisphereCoordinate(node.value("geoLat")),
       let longitude = ValueParsing.hemisphereCoordinate(node.value("geoLong"))
     else { return nil }
@@ -87,11 +99,20 @@ final class OFMXBuilder: FeatureBuilder {
       case "Rdn": directionNodes.append(feature)
       case "Rdd": consumeDeclaredDistance(feature)
       case "Obs": consumeObstacle(feature)
+      case "Vor", "Dme", "Tcn", "Ndb": consumeNavaid(feature)
+      case "Dpn": consumeDesignatedPoint(feature)
+      case "Ase": airspaceNodes.append(feature)
+      case "Abd": consumeBoundary(feature)
+      case "Adg": consumeAirspaceGroup(feature)
+      case "Gbr": consumeBorder(feature)
+      case "Uni": consumeUnit(feature)
+      case "Ser": consumeService(feature)
+      case "Fqy": consumeFrequency(feature)
       default: break
     }
   }
 
-  func finish() -> (airports: [Airport], obstacles: [Obstacle]) {
+  func finish() -> ParsedFeatures {
     let directionsByRunway = Dictionary(grouping: directionNodes.compactMap(direction)) {
       $0.runwayKey
     }
@@ -101,15 +122,30 @@ final class OFMXBuilder: FeatureBuilder {
       }
     ) { $0.airportKey }
 
+    let servicesByAirport = radioServicesByAirport()
     let airports = airportNodes.compactMap { node in
-      airport(node) { runwaysByAirport[$0]?.map(\.runway) ?? [] }
+      airport(
+        node,
+        runways: { runwaysByAirport[$0]?.map(\.runway) ?? [] },
+        radioServices: { servicesByAirport[$0] ?? [] }
+      )
     }
-    return (airports, obstacles)
+    return ParsedFeatures(
+      airports: airports,
+      obstacles: obstacles,
+      navaids: navaids(),
+      designatedPoints: designatedPoints(airports: airports),
+      airspaces: airspaces()
+    )
   }
 
   // MARK: - Features
 
-  private func airport(_ node: XMLNode, runways: (String) -> [Runway]) -> Airport? {
+  private func airport(
+    _ node: XMLNode,
+    runways: (String) -> [Runway],
+    radioServices: (String) -> [RadioService]
+  ) -> Airport? {
     guard let key = Self.airportKey(node.child("AhpUid")) else {
       report(
         AIXMRecordError.missingValue(
@@ -131,7 +167,9 @@ final class OFMXBuilder: FeatureBuilder {
       referencePoint: Self.location(node)?
         .with(elevation: Self.length(node, value: "valElev", unit: "uomDistVer")),
       magneticVariation: ValueParsing.degrees(node.value("valMagVar")),
-      runways: runways(key).sorted { $0.designator < $1.designator }
+      runways: runways(key).sorted { $0.designator < $1.designator },
+      country: NationalityLetters.region(of: node.value("codeIcao")),
+      radioServices: radioServices(key)
     )
   }
 

@@ -73,6 +73,58 @@ struct `OFMX snapshots` {
       mast.parts.only?.geometry == .point(Location(latitudeDeg: 52.29638889, longitudeDeg: -2.105))
     )
   }
+  @Test
+  func `joins a DME to the VOR it is collocated with`() throws {
+    let VOR_DME = try #require(dataset.navaids.first { $0.identifier == "LBL" })
+    #expect(dataset.navaids.count { $0.identifier == "LBL" } == 1)
+    #expect(VOR_DME.id == "cb117e58-5fe2-cc03-0357-070712103d8c")
+    #expect(VOR_DME.type == .VOR_DME)
+    #expect(VOR_DME.frequency == Measurement(value: 117.2, unit: .megahertz))
+    #expect(VOR_DME.DMEChannel == DMEChannel(number: 119, band: .X))
+    #expect(VOR_DME.location.elevation == Measurement(value: 2058, unit: .feet))
+    #expect(VOR_DME.country == nil)
+
+    let NDB = try #require(dataset.navaids.first { $0.identifier == "RK" })
+    #expect(NDB.frequency == Measurement(value: 359, unit: .kilohertz))
+  }
+
+  @Test
+  func `links a reporting point to its aerodrome and the aerodrome's country`() throws {
+    let ljubljana = try airport("LJLJ")
+    #expect(ljubljana.country == Locale.Region("SI"))
+    let point = try #require(
+      dataset.designatedPoints.first { $0.id == "c0505141-343c-6e62-7e22-6371bb39c1e3" }
+    )
+    #expect(point.type == .compulsoryVisualReportingPoint)
+    #expect(point.airportID == ljubljana.id)
+    #expect(point.country == Locale.Region("SI"))
+  }
+
+  @Test
+  func `reads an aerodrome's services through its units`() throws {
+    let services = try airport("LJLJ").radioServices
+    #expect(services.map(\.type) == [.tower, .ATIS, .ground])
+    let ATIS = try #require(services.first { $0.type == .ATIS })
+    #expect(ATIS.callSign == "LJUBLJANA ATIS")
+    #expect(
+      ATIS.channels.map(\.frequency) == [
+        Measurement(value: 112.7, unit: .megahertz), Measurement(value: 128.175, unit: .megahertz)
+      ]
+    )
+  }
+
+  @Test
+  func `resolves an airspace's circle, arcs, and borders`() throws {
+    let airspaces = Dictionary(uniqueKeysWithValues: dataset.airspaces.map { ($0.name ?? "", $0) })
+    let TMA = try #require(airspaces["PORTOROZ"])
+    #expect(TMA.upperLimit == .flightLevel(135))
+    #expect(TMA.lowerLimit == .aboveGroundLevel(Measurement(value: 1000, unit: .feet)))
+    #expect(TMA.boundary.only?.count == 46)
+
+    let CTR = try #require(airspaces["PORTOROŽ"])
+    #expect(CTR.boundary.only?.count == 181)
+    #expect(try #require(airspaces["MIL TRAINING 1"]).boundary.only?.count == 45)
+  }
 }
 
 @Suite

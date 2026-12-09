@@ -14,3 +14,12 @@ extension OtherCodeRepresentable {
 extension AirportType: OtherCodeRepresentable {}
 extension SurfaceComposition: OtherCodeRepresentable {}
 extension ObstacleType: OtherCodeRepresentable {}
+extension DesignatedPointType: OtherCodeRepresentable {}
+extension AirspaceType: OtherCodeRepresentable {}
+extension AirspaceClass: OtherCodeRepresentable {}
+extension AirspaceActivity: OtherCodeRepresentable {}
+extension AirspaceActivationStatus: OtherCodeRepresentable {}
+extension Timesheet.Day: OtherCodeRepresentable {}
+extension Timesheet.SolarEvent: OtherCodeRepresentable {}
+extension RadioServiceType: OtherCodeRepresentable {}
+extension CommunicationMode: OtherCodeRepresentable {}

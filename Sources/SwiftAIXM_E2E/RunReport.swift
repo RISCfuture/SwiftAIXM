@@ -79,7 +79,7 @@ struct RunReport: Codable {
   ) -> [String] {
     var reasons = sources.sorted { $0.key < $1.key }.compactMap { name, source in
       source.failure.map { "\(name): \($0)" }
-        ?? (source.isEmpty ? "\(name): the data set holds no aerodromes or obstacles" : nil)
+        ?? (source.isEmpty ? "\(name): the data set holds no records" : nil)
     }
     if !newErrorGroups.isEmpty {
       let count = newErrorGroups.count
@@ -125,10 +125,10 @@ struct SourceReport: Codable {
 
   let durationSeconds: Double
 
+  /// Whether the data set was read but held none of the records the report counts by kind.
   var isEmpty: Bool {
-    failure == nil
-      && counts[Measure.airports.rawValue, default: 0] == 0
-      && counts[Measure.obstacles.rawValue, default: 0] == 0
+    let kinds: [Measure] = [.airports, .obstacles, .navaids, .designatedPoints, .airspaces]
+    return failure == nil && kinds.allSatisfy { counts[$0.rawValue, default: 0] == 0 }
   }
 
   init(

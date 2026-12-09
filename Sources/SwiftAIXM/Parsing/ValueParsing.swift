@@ -8,7 +8,17 @@ enum ValueParsing {
     "KM": .kilometers,
     "NM": .nauticalMiles,
     "MI": .miles,
-    "CM": .centimeters
+    "CM": .centimeters,
+    "[nmi_i]": .nauticalMiles,
+    "[ft_i]": .feet,
+    "[mi_i]": .miles
+  ]
+
+  private static let frequencyUnits: [String: UnitFrequency] = [
+    "HZ": .hertz,
+    "KHZ": .kilohertz,
+    "MHZ": .megahertz,
+    "GHZ": .gigahertz
   ]
 
   /// The longest integer part, in digits, of a coordinate written in decimal degrees.
@@ -46,10 +56,47 @@ enum ValueParsing {
 
   /// A length in the given AIXM unit of measure.
   static func length(_ text: String?, unit: String?) -> Measurement<UnitLength>? {
-    guard let text, let value = Double(text), let unit, let lengthUnit = lengthUnits[unit] else {
+    guard let text, let value = Double(text), let unit, let lengthUnit = lengthUnit(unit) else {
       return nil
     }
     return Measurement(value: value, unit: lengthUnit)
+  }
+
+  /// The length unit an AIXM unit of measure names, in either case.
+  static func lengthUnit(_ code: String) -> UnitLength? {
+    lengthUnits[code] ?? lengthUnits[code.uppercased()]
+  }
+
+  /// A day of the year written `dd-mm`, as a month and day.
+  static func dayAndMonth(_ text: String?) -> DateComponents? {
+    guard let (day, month) = pair(text, separator: "-"), (1...12).contains(month),
+      (1...31).contains(day)
+    else { return nil }
+    return DateComponents(month: month, day: day)
+  }
+
+  /// A time of day written `hh:mm`, as an hour and minute. `24:00` is the end of the day.
+  static func timeOfDay(_ text: String?) -> DateComponents? {
+    guard let (hour, minute) = pair(text, separator: ":"), (0...24).contains(hour),
+      (0..<60).contains(minute), hour < 24 || minute == 0
+    else { return nil }
+    return DateComponents(hour: hour, minute: minute)
+  }
+
+  private static func pair(_ text: String?, separator: Character) -> (Int, Int)? {
+    let parts = text?.split(separator: separator, omittingEmptySubsequences: false) ?? []
+    guard parts.count == 2, let first = Int(parts[0]), let second = Int(parts[1]) else {
+      return nil
+    }
+    return (first, second)
+  }
+
+  /// A frequency in the given AIXM unit of measure.
+  static func frequency(_ text: String?, unit: String?) -> Measurement<UnitFrequency>? {
+    guard let text, let value = Double(text), let unit,
+      let frequencyUnit = frequencyUnits[unit.uppercased()]
+    else { return nil }
+    return Measurement(value: value, unit: frequencyUnit)
   }
 
   /// An angle in degrees.

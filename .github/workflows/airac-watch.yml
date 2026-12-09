@@ -97,7 +97,7 @@ jobs:
           set -euo pipefail
 
           # The open flightmaps regions SwiftAIXM_E2E downloads; keep in step with
-          # LiveSource.openFlightmapsRegions.
+          # OpenFlightmapsRegion.
           regions="ebbu ed efin ehaa ekdk epww esaa fa fywh lbsr ldzo lf lggg lhcc li ljla lkaa lmmm
                    lovv lrbb lsas lzbb"
 

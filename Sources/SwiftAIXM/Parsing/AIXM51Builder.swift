@@ -12,11 +12,28 @@ import Foundation
 final class AIXM51Builder: FeatureBuilder {
   private static let currentInterpretations: Set<String> = ["BASELINE", "SNAPSHOT"]
   private static let uuidPrefix = "urn:uuid:"
+  private static let messageMetadata = "messageMetadata"
+  private static let stateOrganisation = "STATE"
 
-  let featureNames: Set<String> = [
-    "AirportHeliport", "Runway", "RunwayDirection", "RunwayCentrelinePoint", "Navaid",
-    "Glidepath", "VisualGlideSlopeIndicator", "VerticalStructure"
+  /// The equipment features a `Navaid` is made of.
+  static let navaidEquipment: [String: NavaidEquipmentKind] = [
+    "VOR": .VOR, "DME": .DME, "NDB": .NDB, "TACAN": .TACAN, "Localizer": .localizer
   ]
+
+  /// The features that provide radio services.
+  static let serviceFeatures: Set<String> = [
+    "AirTrafficControlService", "InformationService", "GroundTrafficControlService",
+    "AirTrafficManagementService", "SearchRescueService"
+  ]
+
+  let featureNames = Set<String>(
+    [
+      "AirportHeliport", "Runway", "RunwayDirection", "RunwayCentrelinePoint", "Navaid",
+      "Glidepath", "VisualGlideSlopeIndicator", "VerticalStructure", "DesignatedPoint",
+      "Airspace", "GeoBorder", "OrganisationAuthority", "Unit", "RadioCommunicationChannel",
+      messageMetadata
+    ]
+  ).union(navaidEquipment.keys).union(serviceFeatures)
 
   private let effectiveDate: Date
   let report: (any Error) -> Void
@@ -26,19 +43,28 @@ final class AIXM51Builder: FeatureBuilder {
   private var runwayRecords = [RunwayRecord]()
   private var directionRecords = [DirectionRecord]()
   private var pointRecords = [PointRecord]()
-  private var navaidRecords = [NavaidRecord]()
+  var navaidRecords = [NavaidRecord]()
+  var equipmentByID = [String: NavaidEquipmentRecord]()
   private var glidepathsByID = [String: Glidepath]()
   private var visualGlideSlopeRecords = [
     (id: String, direction: Reference, indicator: VisualGlideSlope)
   ]()
   private var obstacles = [Obstacle]()
+  var designatedPointRecords = [DesignatedPointRecord]()
+  var airspaceRecords = [AirspaceRecord]()
+  var bordersByID = [String: [Location]]()
+  var stateDesignatorsByOrganisation = [String: String]()
+  var unitAirportsByID = [String: Reference]()
+  var serviceRecords = [ServiceRecord]()
+  var channelsByID = [String: RadioChannel]()
+  private var messagePeriod: (begin: Date?, end: Date?) = (nil, nil)
 
   init(effectiveDate: Date, report: @escaping (any Error) -> Void) {
     self.effectiveDate = effectiveDate
     self.report = report
   }
 
-  private static func lengthValue(_ node: XMLNode?) -> Measurement<UnitLength>? {
+  static func lengthValue(_ node: XMLNode?) -> Measurement<UnitLength>? {
     guard let node else { return nil }
     return ValueParsing.length(node.value, unit: node.attributes["uom"])
   }
@@ -50,7 +76,7 @@ final class AIXM51Builder: FeatureBuilder {
     )
   }
 
-  private static func elevatedPoint(_ node: XMLNode?) -> Location? {
+  static func elevatedPoint(_ node: XMLNode?) -> Location? {
     guard let node,
       let location = ValueParsing.positions(
         node.value("pos"),
@@ -60,7 +86,20 @@ final class AIXM51Builder: FeatureBuilder {
     return location.with(elevation: lengthValue(node.child("elevation")))
   }
 
+  /// A GML point: a `pos` in the reference system named on the point or the `pos`.
+  static func point(_ node: XMLNode?) -> Location? {
+    guard let node else { return nil }
+    return ValueParsing.positions(
+      node.value("pos"),
+      srsName: node.child("pos")?.attributes["srsName"] ?? node.attributes["srsName"]
+    )?.first
+  }
+
   func consume(_ feature: XMLNode) {
+    if feature.name == Self.messageMetadata {
+      consumeMessageMetadata(feature)
+      return
+    }
     guard let id = feature.value("identifier") else {
       report(
         AIXMRecordError.missingValue(
@@ -83,11 +122,45 @@ final class AIXM51Builder: FeatureBuilder {
       case "Glidepath": consumeGlidepath(id: id, slice: slice)
       case "VisualGlideSlopeIndicator": consumeVisualGlideSlope(id: id, slice: slice)
       case "VerticalStructure": consumeObstacle(id: id, slice: slice)
-      default: break
+      case "DesignatedPoint": consumeDesignatedPoint(id: id, slice: slice)
+      case "Airspace": consumeAirspace(id: id, slice: slice)
+      case "GeoBorder": consumeBorder(id: id, slice: slice)
+      case "OrganisationAuthority": consumeOrganisation(id: id, slice: slice)
+      case "Unit": consumeUnit(id: id, slice: slice)
+      case "RadioCommunicationChannel": consumeChannel(id: id, slice: slice)
+      case let name where Self.serviceFeatures.contains(name):
+        consumeService(feature: name, id: id, slice: slice)
+      case let name:
+        if let kind = Self.navaidEquipment[name] {
+          consumeEquipment(kind: kind, feature: name, id: id, slice: slice)
+        }
     }
   }
 
-  func finish() -> (airports: [Airport], obstacles: [Obstacle]) {
+  func finish() -> ParsedFeatures {
+    let airports = linkedAirports()
+    let airportCountries = Dictionary(
+      airports.compactMap { airport in airport.country.map { (airport.id, $0) } },
+      uniquingKeysWith: { first, _ in first }
+    )
+    return ParsedFeatures(
+      airports: airports,
+      obstacles: obstacles,
+      navaids: navaids(airportCountries: airportCountries),
+      designatedPoints: designatedPoints(airportCountries: airportCountries),
+      airspaces: airspaces(),
+      effectiveFrom: messagePeriod.begin,
+      effectiveUntil: messagePeriod.end
+    )
+  }
+
+  /// The country of a state organisation, by its nationality letters.
+  func country(ofOrganisation reference: Reference?) -> Locale.Region? {
+    guard let organisationID = identifier(of: reference) else { return nil }
+    return NationalityLetters.region(of: stateDesignatorsByOrganisation[organisationID])
+  }
+
+  private func linkedAirports() -> [Airport] {
     let directionsByRunway = Dictionary(grouping: linkedDirections()) { $0.runwayID }
     let runwaysByAirport = Dictionary(
       grouping: runwayRecords.compactMap { record -> (airportID: String, runway: Runway)? in
@@ -100,13 +173,29 @@ final class AIXM51Builder: FeatureBuilder {
       by: \.airportID
     )
 
-    let airports = airportRecords.map { record in
+    let servicesByAirport = radioServicesByAirport()
+
+    return airportRecords.map { record in
       record.airport(
         runways: (runwaysByAirport[record.id] ?? []).map(\.runway)
-          .sorted { $0.designator < $1.designator }
+          .sorted { $0.designator < $1.designator },
+        country: NationalityLetters.region(of: record.ICAOIdentifier)
+          ?? country(ofOrganisation: record.organisation),
+        radioServices: servicesByAirport[record.id] ?? []
       )
     }
-    return (airports, obstacles)
+  }
+
+  /// The period the message's metadata says its data is effective for.
+  private func consumeMessageMetadata(_ metadata: XMLNode) {
+    guard
+      let period = metadata.descendants(named: "temporalElement").lazy
+        .compactMap({ $0.descendants(named: "TimePeriod").first }).first
+    else { return }
+    messagePeriod = (
+      ValueParsing.date(period.value("beginPosition")),
+      ValueParsing.date(period.value("endPosition"))
+    )
   }
 
   // MARK: - Time slices
@@ -141,25 +230,37 @@ final class AIXM51Builder: FeatureBuilder {
 
   // MARK: - References
 
-  private func reference(_ node: XMLNode?) -> Reference? {
+  func reference(_ node: XMLNode?) -> Reference? {
     node?.attributes["href"].map(Reference.init)
   }
 
-  private func resolve(_ reference: Reference?, from feature: String, id: String) -> String? {
+  /// The feature identifier a reference names, or `nil` without reporting a problem.
+  func identifier(of reference: Reference?) -> String? {
+    guard let reference else { return nil }
+    if reference.href.hasPrefix(Self.uuidPrefix) {
+      return String(reference.href.dropFirst(Self.uuidPrefix.count))
+    }
+    if reference.href.hasPrefix("#") {
+      return identifiersByLocalID[String(reference.href.dropFirst())]
+    }
+    return nil
+  }
+
+  func resolve(_ reference: Reference?, from feature: String, id: String) -> String? {
     guard let reference else {
       report(AIXMRecordError.missingValue(feature: feature, id: id, field: "reference"))
       return nil
     }
-    if reference.href.hasPrefix(Self.uuidPrefix) {
-      return String(reference.href.dropFirst(Self.uuidPrefix.count))
-    }
-    if reference.href.hasPrefix("#"),
-      let identifier = identifiersByLocalID[String(reference.href.dropFirst())]
-    {
-      return identifier
-    }
+    if let identifier = identifier(of: reference) { return identifier }
     report(AIXMRecordError.unresolvedReference(feature: feature, id: id, reference: reference.href))
     return nil
+  }
+
+  /// The organisation designator of a state, by organisation identifier.
+  private func consumeOrganisation(id: String, slice: XMLNode) {
+    guard slice.value("type") == Self.stateOrganisation, let designator = slice.value("designator")
+    else { return }
+    stateDesignatorsByOrganisation[id] = designator
   }
 
   // MARK: - Features
@@ -186,7 +287,14 @@ final class AIXM51Builder: FeatureBuilder {
         ),
         referencePoint: Self.elevatedPoint(slice.descendant("ARP", "ElevatedPoint"))?
           .with(elevation: Self.lengthValue(slice.child("fieldElevation"))),
-        magneticVariation: ValueParsing.degrees(slice.value("magneticVariation"))
+        magneticVariation: ValueParsing.degrees(slice.value("magneticVariation")),
+        organisation: reference(
+          slice.descendant(
+            "responsibleOrganisation",
+            "AirportHeliportResponsibilityOrganisation",
+            "theOrganisationAuthority"
+          )
+        )
       )
     )
   }
@@ -268,18 +376,6 @@ final class AIXM51Builder: FeatureBuilder {
         ),
         point: Self.elevatedPoint(slice.descendant("location", "ElevatedPoint")),
         declaredDistances: Dictionary(distances, uniquingKeysWith: { first, _ in first })
-      )
-    )
-  }
-
-  private func consumeNavaid(id: String, slice: XMLNode) {
-    navaidRecords.append(
-      NavaidRecord(
-        id: id,
-        equipment: slice.children("navaidEquipment").compactMap {
-          reference($0.descendant("NavaidComponent", "theNavaidEquipment"))
-        },
-        directions: slice.children("runwayDirection").compactMap { reference($0) }
       )
     )
   }
@@ -390,6 +486,20 @@ final class AIXM51Builder: FeatureBuilder {
 
   // MARK: - Linking
 
+  /// The aerodrome of each runway direction, through its runway, by direction identifier.
+  func airportsByDirection() -> [String: String] {
+    let airportsByRunway = Dictionary(
+      runwayRecords.compactMap { runway in identifier(of: runway.airport).map { (runway.id, $0) } },
+      uniquingKeysWith: { first, _ in first }
+    )
+    return Dictionary(
+      directionRecords.compactMap { direction in
+        identifier(of: direction.runway).flatMap { airportsByRunway[$0] }.map { (direction.id, $0) }
+      },
+      uniquingKeysWith: { first, _ in first }
+    )
+  }
+
   private func linkedDirections() -> [(runwayID: String, direction: RunwayDirection)] {
     let pointsByDirection = Dictionary(
       grouping: pointRecords.compactMap { record -> (String, PointRecord)? in
@@ -442,7 +552,7 @@ final class AIXM51Builder: FeatureBuilder {
 // MARK: - Intermediate records
 
 /// An unresolved `xlink:href`.
-private struct Reference {
+struct Reference {
   let href: String
 }
 
@@ -456,8 +566,13 @@ private struct AirportRecord {
   let type: AirportType?
   let referencePoint: Location?
   let magneticVariation: Measurement<UnitAngle>?
+  let organisation: Reference?
 
-  func airport(runways: [Runway]) -> Airport {
+  func airport(
+    runways: [Runway],
+    country: Locale.Region?,
+    radioServices: [RadioService]
+  ) -> Airport {
     Airport(
       id: id,
       designator: designator,
@@ -468,7 +583,9 @@ private struct AirportRecord {
       type: type,
       referencePoint: referencePoint,
       magneticVariation: magneticVariation,
-      runways: runways
+      runways: runways,
+      country: country,
+      radioServices: radioServices
     )
   }
 }
@@ -571,10 +688,4 @@ private struct PointRecord {
   let role: RunwayPointRole?
   let point: Location?
   let declaredDistances: [DeclaredDistanceType: Measurement<UnitLength>]
-}
-
-private struct NavaidRecord {
-  let id: String
-  let equipment: [Reference]
-  let directions: [Reference]
 }

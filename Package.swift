@@ -31,12 +31,13 @@ let package = Package(
   targets: [
     .target(
       name: "SwiftAIXM",
+      dependencies: [.product(name: "ZIPFoundation", package: "ZIPFoundation")],
       resources: [.process("Resources")],
       swiftSettings: swiftSettings
     ),
     .testTarget(
       name: "SwiftAIXMTests",
-      dependencies: ["SwiftAIXM"],
+      dependencies: ["SwiftAIXM", .product(name: "ZIPFoundation", package: "ZIPFoundation")],
       resources: [.copy("Fixtures")],
       swiftSettings: swiftSettings
     ),

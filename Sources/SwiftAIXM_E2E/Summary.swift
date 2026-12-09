@@ -33,6 +33,16 @@ enum Summary {
     Swift.print(
       "obstacles: \(count(.obstacles)), parts: \(count(.obstacleParts)), parts with top elevation: \(count(.obstacleTopElevations))"
     )
+    Swift.print(
+      "navaids: \(count(.navaids)), with frequency or channel: \(count(.navaidFrequencies)), localizer courses: \(count(.localizerCourses))"
+    )
+    Swift.print("designated points: \(count(.designatedPoints))")
+    Swift.print(
+      "airspaces: \(count(.airspaces)), rings: \(count(.airspaceRings)), with both limits: \(count(.airspaceLimits))"
+    )
+    Swift.print(
+      "radio services: \(count(.radioServices)), channels: \(count(.radioChannels)), airports with country: \(count(.airportCountries))"
+    )
     Swift.print("record errors: \(source.recordErrors)")
   }
 

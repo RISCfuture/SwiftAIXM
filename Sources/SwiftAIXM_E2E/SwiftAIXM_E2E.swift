@@ -26,7 +26,7 @@ struct SwiftAIXM_E2E: AsyncParsableCommand {
   var files: [URL] = []
 
   @Option(help: "The AIRAC cycle: ‘effective’, ‘next’, or a cycle identifier such as 2611.")
-  var cycle: AIRACCycle = .effective
+  var cycle: AIRACCycle = .current
 
   @Option(
     help: "The date to read time slices for (YYYY-MM-DD). Defaults to the cycle’s effective date."
@@ -60,9 +60,9 @@ struct SwiftAIXM_E2E: AsyncParsableCommand {
   )
   var baseline: URL?
 
-  private var selectedSources: [LiveSource] {
-    guard !sourceFilters.isEmpty else { return LiveSource.all }
-    return LiveSource.all.filter { source in sourceFilters.contains { source.matches($0) } }
+  private var selectedSources: [AIXMSource] {
+    guard !sourceFilters.isEmpty else { return AIXMSource.allCases }
+    return AIXMSource.allCases.filter { source in sourceFilters.contains { source.matches($0) } }
   }
 
   private var cycleDirectory: URL { workingDirectory.appending(path: cycle.identifier) }
@@ -77,7 +77,7 @@ struct SwiftAIXM_E2E: AsyncParsableCommand {
     if !files.isEmpty, !sourceFilters.isEmpty {
       throw ValidationError("--source selects live data sets, which are not read with files.")
     }
-    for filter in sourceFilters where !LiveSource.all.contains(where: { $0.matches(filter) }) {
+    for filter in sourceFilters where !AIXMSource.allCases.contains(where: { $0.matches(filter) }) {
       throw ValidationError("No live data set is named ‘\(filter)’.")
     }
   }
@@ -146,7 +146,8 @@ struct SwiftAIXM_E2E: AsyncParsableCommand {
     let start = Date.now
     var recordErrors = 0
     do {
-      let dataset = try AIXMDataset(url: file, effectiveDate: effectiveDate) { error in
+      let dataset = try AIXMDataset(url: file, cycle: cycle, effectiveDate: effectiveDate) {
+        error in
         recordErrors += 1
         collector.record(error, source: input.name)
       }
@@ -171,20 +172,4 @@ struct Input: Sendable {
   let url: URL?
 
   let file: Result<URL, any Error>
-}
-
-extension Downloader {
-  /// Downloads a live source, capturing a failure instead of throwing it.
-  func input(for source: LiveSource) async -> Input {
-    let url: URL =
-      switch source.location(cycle: cycle) {
-        case .file(let url): url
-        case .linkedArchive: LiveSource.NATSDataSetsPage
-      }
-    do {
-      return Input(name: source.name, url: url, file: .success(try await dataSet(for: source)))
-    } catch {
-      return Input(name: source.name, url: url, file: .failure(error))
-    }
-  }
 }

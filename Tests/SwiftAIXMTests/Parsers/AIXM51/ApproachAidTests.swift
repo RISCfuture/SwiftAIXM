@@ -21,20 +21,30 @@ struct `AIXM 5.1 approach aids` {
     return (dataset.airports.only?.runways.only?.directions ?? [], problems)
   }
 
-  private static func navaid(_ uuid: String, equipment: [String], directions: [String]) -> String {
+  private static func navaid(
+    _ uuid: String,
+    type: String,
+    equipment: [String],
+    directions: [String]
+  ) -> String {
     Doc.feature(
       "Navaid",
       uuid: uuid,
       slices: [
         Doc.slice(
           "Navaid",
-          properties: equipment.map {
-            """
-            <aixm:navaidEquipment><aixm:NavaidComponent>
-              \(Doc.reference("theNavaidEquipment", $0))
-            </aixm:NavaidComponent></aixm:navaidEquipment>
-            """
-          } + directions.map { Doc.reference("runwayDirection", $0) }
+          properties: [
+            Doc.value("type", type),
+            Doc.value("designator", uuid.uppercased()),
+            Doc.elevatedPoint("location", "51.5 -0.25")
+          ]
+            + equipment.map {
+              """
+              <aixm:navaidEquipment><aixm:NavaidComponent>
+                \(Doc.reference("theNavaidEquipment", $0))
+              </aixm:NavaidComponent></aixm:navaidEquipment>
+              """
+            } + directions.map { Doc.reference("runwayDirection", $0) }
         )
       ]
     )
@@ -51,7 +61,12 @@ struct `AIXM 5.1 approach aids` {
         Doc.value("slope", "3.25"),
         Doc.value("rdh", "15.5", uom: "M")
       ),
-      Self.navaid("ils", equipment: ["urn:uuid:loc", "#gp-local"], directions: ["urn:uuid:rdn27"])
+      Self.navaid(
+        "ils",
+        type: "ILS",
+        equipment: ["urn:uuid:loc", "#gp-local"],
+        directions: ["urn:uuid:rdn27"]
+      )
     )
     #expect(problems.isEmpty)
     #expect(
@@ -68,7 +83,12 @@ struct `AIXM 5.1 approach aids` {
   @Test
   func `leaves the glide path out for a navaid without one`() throws {
     let (directions, problems) = try Self.directions(
-      Self.navaid("vor", equipment: ["urn:uuid:vor-equipment"], directions: ["urn:uuid:rdn09"])
+      Self.navaid(
+        "vor",
+        type: "VOR",
+        equipment: ["urn:uuid:vor-equipment"],
+        directions: ["urn:uuid:rdn09"]
+      )
     )
     #expect(problems.isEmpty)
     #expect(directions.allSatisfy { $0.glidepath == nil })
