@@ -373,12 +373,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STATUS: ${{ steps.parse.outputs.status }}
         run: |
           set -euo pipefail
 
+          if [ "${STATUS:-1}" != "0" ]; then
+            title="AIRAC cycle $CYCLE: end-to-end check failed"
+            finding="found problems."
+          else
+            title="AIRAC cycle $CYCLE: counts drifted"
+            finding="parsed cleanly, but some counts moved beyond tolerance."
+          fi
+
           {
-            echo "The end-to-end check of AIRAC cycle **$CYCLE** (effective $EFFECTIVE_DATE) found"
-            echo "problems."
+            echo "The end-to-end check of AIRAC cycle **$CYCLE** (effective $EFFECTIVE_DATE)"
+            echo "$finding"
             echo
             echo "[View the run]($RUN_URL) - the \`airac-report-$CYCLE\` artifact holds the full"
             echo "report and the tool's log."
@@ -386,14 +395,16 @@ jobs:
             cat "$RUNNER_TEMP/report.md"
           } > issue-body.md
 
-          # The title is a function of the cycle alone, which is what keeps a re-check idempotent.
-          # The search omits the punctuation so GitHub's query parser cannot read it as a qualifier.
-          title="AIRAC cycle $CYCLE: end-to-end check failed"
-          number=$(TITLE="$title" gh issue list --state all --search "AIRAC cycle $CYCLE in:title" \
-            --json number,title --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
+          # A cycle has one issue whatever its title says, which is what keeps a re-check
+          # idempotent; a re-check retitles it to match the latest outcome. The search omits the
+          # punctuation so GitHub's query parser cannot read it as a qualifier.
+          number=$(PREFIX="AIRAC cycle $CYCLE:" gh issue list --state all \
+            --search "AIRAC cycle $CYCLE in:title" --json number,title \
+            --jq 'map(select(.title | startswith(env.PREFIX))) | .[0].number // empty')
 
           if [ -n "$number" ]; then
             gh issue reopen "$number" >/dev/null 2>&1 || true
+            gh issue edit "$number" --title "$title" >/dev/null
             gh issue comment "$number" --body-file issue-body.md
           else
             gh issue create --title "$title" --body-file issue-body.md
