@@ -1,6 +1,6 @@
 # Change Log
 
-## [1.1.1] - Unreleased
+## [1.1.1] - 2026-12-13
 
 - An OFMX runway whose aerodrome, or runway direction whose runway, is not in the snapshot is
   reported as `AIXMRecordError.unresolvedReference` instead of being dropped silently
