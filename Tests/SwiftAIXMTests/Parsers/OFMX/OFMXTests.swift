@@ -225,6 +225,26 @@ struct `OFMX records` {
   }
 
   @Test
+  func `reports runways and directions whose aerodrome or runway is missing, and skips them`()
+    throws
+  {
+    let (dataset, problems) = try Self.read(
+      Doc.airport("XXAA"),
+      Doc.runway("XXAA", "09/27"),
+      Doc.runway("XXZZ", "18/36"),
+      Doc.direction("XXZZ", "18/36", "18"),
+      Doc.direction("XXAA", "04/22", "04")
+    )
+    #expect(dataset.airports.only?.runways.map(\.designator) == ["09/27"])
+    #expect(
+      problems == [
+        .unresolved(feature: "Rdn", id: "rdn-XXAA-04", reference: "XXAA|04/22"),
+        .unresolved(feature: "Rwy", id: "rwy-XXZZ-18/36", reference: "XXZZ")
+      ]
+    )
+  }
+
+  @Test
   func `reports an unknown surface composition and reads the rest of the runway`() throws {
     let (dataset, problems) = try Self.read(
       Doc.airport("XXAA"),

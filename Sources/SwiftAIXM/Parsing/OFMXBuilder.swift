@@ -113,14 +113,19 @@ final class OFMXBuilder: FeatureBuilder {
   }
 
   func finish() -> ParsedFeatures {
-    let directionsByRunway = Dictionary(grouping: directionNodes.compactMap(direction)) {
-      $0.runwayKey
+    let airportKeys = Set(airportNodes.compactMap { Self.airportKey($0.child("AhpUid")) })
+    let runwayKeys = Set(runwayNodes.compactMap { Self.runwayKey($0.child("RwyUid")) })
+
+    let directions = directionNodes.compactMap(direction).filter {
+      resolves($0.runwayKey, in: runwayKeys, from: "Rdn", id: $0.direction.id)
     }
-    let runwaysByAirport = Dictionary(
-      grouping: runwayNodes.compactMap { node in
-        runway(node, directions: { directionsByRunway[$0]?.map(\.direction) ?? [] })
-      }
-    ) { $0.airportKey }
+    let directionsByRunway = Dictionary(grouping: directions) { $0.runwayKey }
+    let directionsOfRunway = { (key: String) in directionsByRunway[key]?.map(\.direction) ?? [] }
+    let runways =
+      runwayNodes
+      .compactMap { runway($0, directions: directionsOfRunway) }
+      .filter { resolves($0.airportKey, in: airportKeys, from: "Rwy", id: $0.runway.id) }
+    let runwaysByAirport = Dictionary(grouping: runways) { $0.airportKey }
 
     let servicesByAirport = radioServicesByAirport()
     let airports = airportNodes.compactMap { node in
@@ -137,6 +142,15 @@ final class OFMXBuilder: FeatureBuilder {
       designatedPoints: designatedPoints(airports: airports),
       airspaces: airspaces()
     )
+  }
+
+  /// Whether `key` names one of `keys`, reporting the record that refers to it when it doesn't.
+  private func resolves(_ key: String, in keys: Set<String>, from feature: String, id: String)
+    -> Bool
+  {
+    guard !keys.contains(key) else { return true }
+    report(AIXMRecordError.unresolvedReference(feature: feature, id: id, reference: key))
+    return false
   }
 
   // MARK: - Features

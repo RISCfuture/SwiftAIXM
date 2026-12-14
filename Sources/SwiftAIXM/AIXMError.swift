@@ -81,13 +81,16 @@ public enum AIXMRecordError: Error, LocalizedError, Sendable {
   case invalidValue(feature: String, id: String, field: String, value: String)
 
   /**
-   An AIXM 5.1 reference to another feature could not be resolved: a local `#` reference to
-   no feature in the message, or an `xlink:href` in a form that is not recognized.
+   A reference to another feature could not be resolved. In AIXM 5.1, a local `#` reference
+   to no feature in the message, or an `xlink:href` in a form that is not recognized; in
+   OFMX, a runway whose aerodrome or a runway direction whose runway is not in the snapshot.
 
    - Parameters:
      - feature: The referring feature's element name.
      - id: The referring record's identifier.
-     - reference: The `xlink:href` as written in the data set.
+     - reference: In AIXM 5.1, the `xlink:href` as written in the data set. In OFMX, the
+       natural key of the missing feature: an aerodrome's `codeId`, or a runway's aerodrome
+       `codeId` and designator joined by `|`.
    */
   case unresolvedReference(feature: String, id: String, reference: String)
 

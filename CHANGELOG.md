@@ -1,5 +1,10 @@
 # Change Log
 
+## [1.1.1] - Unreleased
+
+- An OFMX runway whose aerodrome, or runway direction whose runway, is not in the snapshot is
+  reported as `AIXMRecordError.unresolvedReference` instead of being dropped silently
+
 ## [1.1.0] - 2026-12-09
 
 Adds navaids, designated points, airspace, and aerodrome radio services; AIRAC cycles; and
